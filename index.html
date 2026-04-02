@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+  <title>AgroBF — Application Agricole</title>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{background:#1a3a2a;display:flex;justify-content:center;align-items:center;min-height:100vh;font-family:'Outfit',sans-serif;}
+    ::-webkit-scrollbar{width:0;}
+    @keyframes bounce{0%,80%,100%{transform:translateY(0);}40%{transform:translateY(-6px);}}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+    .msg-anim{animation:fadeIn 0.25s ease;}
+    .phone{width:100%;max-width:420px;height:100vh;max-height:860px;background:#F5F9F6;display:flex;flex-direction:column;overflow:hidden;border-radius:0;}
+    @media(min-width:500px){.phone{border-radius:40px;box-shadow:0 30px 80px rgba(0,0,0,0.5),0 0 0 8px #222,0 0 0 10px #444;height:860px;}}
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useRef, useEffect } = React;
+
+const C = {
+  primary:"#2D6A4F", accent:"#52B788", light:"#D8F3DC",
+  dark:"#1B4332", bg:"#F5F9F6", text:"#1B2E22", muted:"#74997E"
+};
+
+const MODULES = [
+  {id:"conseil", icon:"🤖", label:"Conseil IA", color:C.primary},
+  {id:"cultures", icon:"🌾", label:"Cultures", color:"#A67C52"},
+  {id:"meteo", icon:"⛅", label:"Météo", color:"#3A86FF"},
+  {id:"marche", icon:"📊", label:"Marché", color:"#E76F51"},
+  {id:"fiches", icon:"📋", label:"Fiches", color:"#6A4C93"},
+];
+
+const FICHES = [
+  {
+    id:1, titre:"Gestion intégrée du Striga", culture:"Sorgho / Maïs",
+    tag:"Phytopathologie",
+    resume:"Le Striga hermonthica est une plante parasite dévastant jusqu'à 80% des récoltes en zone sahélienne. Les méthodes SRI combinées aux variétés résistantes réduisent l'infestation de 60%.",
+    actions:["Utiliser des semences résistantes (SAMSORG-17)","Rotation avec légumineuses (niébé)","Application d'urée à 2% sur les jeunes pousses","Faux semis 3 semaines avant culture principale"],
+    source:"ICRISAT / INERA 2023", difficulte:"Modérée"
+  },
+  {
+    id:2, titre:"Microdosage de fertilisants", culture:"Mil / Sorgho",
+    tag:"Nutrition des plantes",
+    resume:"Technique consistant à apporter 2 à 6g d'engrais par poquet au semis. Augmente les rendements de 40 à 120% avec un coût réduit de 50% par rapport à l'application conventionnelle.",
+    actions:["Dose : 1 bottlecap (6g) de NPK par poquet","Appliquer au moment du semis ou à 2-3 feuilles","Combiner avec la collecte d'eau (demi-lunes)","Répéter si pluie > 20mm dans les 5 jours"],
+    source:"FAO / IFDC 2022", difficulte:"Facile"
+  },
+  {
+    id:3, titre:"Zaï amélioré et collecte d'eau", culture:"Toutes cultures sèches",
+    tag:"Agroécologie",
+    resume:"Le Zaï traditionnel optimisé concentre l'eau et les matières organiques. Réhabilite les terres dégradées et augmente les rendements de 500kg/ha à 1,2t/ha en zone Sahel.",
+    actions:["Creuser des poquets de 20cm × 10cm en saison sèche","Ajouter 1kg de compost par poquet avant les pluies","Espacement : 80cm × 40cm","Combiner avec diguettes isohypses"],
+    source:"CILSS / AGRHYMET 2023", difficulte:"Facile"
+  },
+  {
+    id:4, titre:"Lutte biologique contre foreurs de tiges", culture:"Maïs / Sorgho",
+    tag:"Protection des cultures",
+    resume:"Busseola fusca et Chilo partellus causent 30-50% de pertes. L'introduction de Cotesia sesamiae et la technique push-pull avec desmodium réduit les attaques de 80%.",
+    actions:["Planter du desmodium entre les rangs","Border le champ avec Napier grass (plante pull)","Éviter les insecticides chimiques en début de cycle","Observer les jeunes plants : trous = foreurs actifs"],
+    source:"ICIPE / CIMMYT 2023", difficulte:"Modérée"
+  },
+];
+
+const PRIX = [
+  {produit:"Sorgho blanc", prix:185, variation:+3.2, marche:"Ouagadougou"},
+  {produit:"Mil", prix:195, variation:-1.5, marche:"Ouagadougou"},
+  {produit:"Maïs grain", prix:150, variation:+5.8, marche:"Bobo-Dioulasso"},
+  {produit:"Niébé", prix:430, variation:+2.1, marche:"Koupéla"},
+  {produit:"Arachide", prix:380, variation:-0.8, marche:"Fada"},
+  {produit:"Sésame", prix:520, variation:+7.3, marche:"Dori"},
+];
+
+async function callAI(messages) {
+  const sys = `Tu es AGRI-IA, assistant agricole expert pour les producteurs ruraux du Burkina Faso et du Sahel. Tu vulgarises des recherches scientifiques (INERA, ICRISAT, FAO, CIRAD) en conseils pratiques adaptés aux petits producteurs. Tes réponses sont courtes (3-4 paragraphes max), basées sur des données scientifiques, adaptées aux réalités locales, en français simple avec des conseils concrets numérotés. Tu couvres : gestion des cultures, phytopathologie, fertilité des sols, météo agricole, conservation post-récolte, agroécologie.`;
+  try {
+    const r = await fetch("https://api.anthropic.com/v1/messages",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,system:sys,messages})
+    });
+    const d = await r.json();
+    return d.content?.[0]?.text || "Désolé, une erreur s'est produite.";
+  } catch(e) {
+    return "❌ Erreur de connexion. Vérifie ta connexion internet.";
+  }
+}
+
+function StatusBar() {
+  const t = new Date().toLocaleTimeString("fr",{hour:"2-digit",minute:"2-digit"});
+  return (
+    <div style={{display:"flex",justifyContent:"space-between",padding:"6px 20px 4px",fontSize:11,fontWeight:600,color:"#fff",background:C.dark}}>
+      <span>{t}</span><span>AgroBF</span><span>●●● 4G</span>
+    </div>
+  );
+}
+
+function Header({title,subtitle}) {
+  return (
+    <div style={{background:`linear-gradient(135deg,${C.dark} 0%,${C.primary} 100%)`,padding:"16px 20px 20px",position:"relative",overflow:"hidden"}}>
+      <div style={{position:"absolute",top:-20,right:-20,width:100,height:100,borderRadius:"50%",background:"rgba(255,255,255,0.05)"}}/>
+      <div style={{color:"#fff"}}>
+        <div style={{fontSize:9,letterSpacing:3,textTransform:"uppercase",opacity:0.7,marginBottom:3}}>AgroBF · Burkina Faso</div>
+        <div style={{fontSize:20,fontWeight:800,lineHeight:1.2}}>{title}</div>
+        {subtitle && <div style={{fontSize:11,opacity:0.8,marginTop:3}}>{subtitle}</div>}
+      </div>
+    </div>
+  );
+}
+
+function NavBar({active,onChange}) {
+  return (
+    <div style={{display:"flex",justifyContent:"space-around",background:"#fff",borderTop:`1px solid ${C.light}`,padding:"7px 0 5px",boxShadow:"0 -2px 12px rgba(0,0,0,0.06)"}}>
+      {MODULES.map(m => (
+        <button key={m.id} onClick={()=>onChange(m.id)} style={{background:"none",border:"none",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:2,padding:"3px 6px",opacity:active===m.id?1:0.4,transition:"all 0.2s",transform:active===m.id?"scale(1.08)":"scale(1)"}}>
+          <span style={{fontSize:19}}>{m.icon}</span>
+          <span style={{fontSize:9,fontWeight:active===m.id?700:500,color:active===m.id?m.color:"#999"}}>{m.label}</span>
+          {active===m.id && <div style={{width:18,height:2,borderRadius:2,background:m.color}}/>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function renderMD(text) {
+  return text.split("\n").map((line,i) => {
+    const html = line.replace(/\*\*(.*?)\*\*/g,"<b>$1</b>");
+    return <p key={i} style={{margin:"2px 0",lineHeight:1.55}} dangerouslySetInnerHTML={{__html:html}}/>;
+  });
+}
+
+function ConseilScreen() {
+  const [msgs, setMsgs] = useState([
+    {role:"assistant",content:"Bonjour ! Je suis **AGRI-IA**, ton assistant agricole basé sur les dernières recherches scientifiques.\n\nPose-moi tes questions sur tes cultures, les maladies, la fertilité du sol ou les prix du marché. Je suis là pour t'aider ! 🌱"}
+  ]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const ref = useRef(null);
+
+  const SUGG = ["Comment traiter le Striga ?","Quand semer le niébé ?","Mes feuilles jaunissent, pourquoi ?","Technique zaï pour sol dégradé ?"];
+
+  useEffect(()=>{ ref.current?.scrollIntoView({behavior:"smooth"}); },[msgs,loading]);
+
+  const send = async (txt) => {
+    const q = txt || input.trim();
+    if(!q) return;
+    setInput("");
+    const next = [...msgs, {role:"user",content:q}];
+    setMsgs(next);
+    setLoading(true);
+    const reply = await callAI(next.map(m=>({role:m.role,content:m.content})));
+    setMsgs(p=>[...p,{role:"assistant",content:reply}]);
+    setLoading(false);
+  };
+
+  return (
+    <div style={{display:"flex",flexDirection:"column",height:"100%",background:"#F5F9F6"}}>
+      <Header title="Conseiller IA 🤖" subtitle="INERA · ICRISAT · FAO · CIRAD"/>
+      <div style={{flex:1,overflowY:"auto",padding:"12px 14px",display:"flex",flexDirection:"column",gap:10}}>
+        {msgs.map((m,i)=>(
+          <div key={i} className="msg-anim" style={{alignSelf:m.role==="user"?"flex-end":"flex-start",maxWidth:"83%"}}>
+            {m.role==="assistant" && <div style={{fontSize:10,color:C.muted,marginBottom:3,fontWeight:600}}>🌿 AGRI-IA</div>}
+            <div style={{background:m.role==="user"?`linear-gradient(135deg,${C.primary},${C.dark})`:"#fff",color:m.role==="user"?"#fff":C.text,borderRadius:m.role==="user"?"16px 16px 4px 16px":"16px 16px 16px 4px",padding:"10px 14px",fontSize:13,boxShadow:"0 2px 8px rgba(0,0,0,0.08)",lineHeight:1.5}}>
+              {renderMD(m.content)}
+            </div>
+          </div>
+        ))}
+        {loading && (
+          <div style={{alignSelf:"flex-start",maxWidth:"83%"}}>
+            <div style={{fontSize:10,color:C.muted,marginBottom:3,fontWeight:600}}>🌿 AGRI-IA</div>
+            <div style={{background:"#fff",borderRadius:"16px 16px 16px 4px",padding:"12px 16px",boxShadow:"0 2px 8px rgba(0,0,0,0.08)",display:"flex",gap:5,alignItems:"center"}}>
+              {[0,1,2].map(i=><div key={i} style={{width:8,height:8,borderRadius:"50%",background:C.accent,animation:`bounce 1.2s ease-in-out ${i*0.2}s infinite`}}/>)}
+            </div>
+          </div>
+        )}
+        <div ref={ref}/>
+      </div>
+      {msgs.length<=1 && (
+        <div style={{padding:"0 14px 8px",display:"flex",flexWrap:"wrap",gap:6}}>
+          {SUGG.map((s,i)=>(
+            <button key={i} onClick={()=>send(s)} style={{background:C.light,border:`1px solid ${C.accent}40`,borderRadius:20,padding:"5px 12px",fontSize:11,color:C.primary,cursor:"pointer",fontWeight:500}}>{s}</button>
+          ))}
+        </div>
+      )}
+      <div style={{display:"flex",gap:8,padding:"10px 14px 12px",background:"#fff",borderTop:`1px solid ${C.light}`}}>
+        <input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&send()} placeholder="Pose ta question agricole..." style={{flex:1,borderRadius:24,border:`1.5px solid ${C.light}`,padding:"10px 16px",fontSize:13,outline:"none",color:C.text,background:"#F5F9F6"}}/>
+        <button onClick={()=>send()} disabled={loading||!input.trim()} style={{width:44,height:44,borderRadius:"50%",border:"none",background:loading||!input.trim()?"#ccc":`linear-gradient(135deg,${C.accent},${C.primary})`,cursor:loading||!input.trim()?"default":"pointer",fontSize:16,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 2px 8px rgba(45,106,79,0.3)"}}>➤</button>
+      </div>
+    </div>
+  );
+}
+
+function FicheCard({fiche,onClick}) {
+  const tc = {
+    "Phytopathologie":{bg:"#FFF0F0",color:"#D64045"},
+    "Nutrition des plantes":{bg:"#FFF8E1",color:"#F4A261"},
+    "Agroécologie":{bg:"#E8F5E9",color:"#2D6A4F"},
+    "Protection des cultures":{bg:"#EDE7F6",color:"#6A4C93"},
+  }[fiche.tag]||{bg:C.light,color:C.primary};
+  const dc = {Facile:"#52B788",Modérée:"#F4A261",Difficile:"#D64045"}[fiche.difficulte];
+  return (
+    <button onClick={onClick} style={{background:"#fff",border:"none",borderRadius:14,padding:"14px 16px",textAlign:"left",cursor:"pointer",boxShadow:"0 2px 10px rgba(0,0,0,0.07)",width:"100%"}}>
+      <div style={{display:"flex",justifyContent:"space-between",marginBottom:8}}>
+        <span style={{fontSize:10,fontWeight:700,padding:"3px 8px",borderRadius:20,background:tc.bg,color:tc.color}}>{fiche.tag}</span>
+        <span style={{fontSize:10,fontWeight:700,color:dc}}>● {fiche.difficulte}</span>
+      </div>
+      <div style={{fontSize:15,fontWeight:700,color:C.dark,marginBottom:3}}>{fiche.titre}</div>
+      <div style={{fontSize:11,color:C.muted,marginBottom:7}}>🌱 {fiche.culture}</div>
+      <p style={{fontSize:12,color:"#555",lineHeight:1.5,margin:0}}>{fiche.resume.slice(0,100)}…</p>
+    </button>
+  );
+}
+
+function FicheDetail({fiche,onBack}) {
+  return (
+    <div>
+      <button onClick={onBack} style={{background:C.light,border:"none",borderRadius:20,padding:"6px 14px",color:C.primary,fontSize:12,fontWeight:600,cursor:"pointer",marginBottom:14}}>← Retour</button>
+      <div style={{background:"#fff",borderRadius:16,padding:16,boxShadow:"0 2px 10px rgba(0,0,0,0.07)"}}>
+        <div style={{fontSize:10,color:C.muted,marginBottom:3}}>{fiche.tag} · {fiche.culture}</div>
+        <h2 style={{fontSize:17,fontWeight:800,color:C.dark,margin:"0 0 10px"}}>{fiche.titre}</h2>
+        <p style={{fontSize:13,lineHeight:1.6,color:"#555",marginBottom:14}}>{fiche.resume}</p>
+        <div style={{background:C.light,borderRadius:12,padding:14,marginBottom:12}}>
+          <div style={{fontSize:12,fontWeight:700,color:C.dark,marginBottom:10}}>✅ Actions recommandées</div>
+          {fiche.actions.map((a,i)=>(
+            <div key={i} style={{display:"flex",gap:8,marginBottom:8,alignItems:"flex-start"}}>
+              <span style={{minWidth:22,height:22,borderRadius:"50%",background:C.primary,color:"#fff",fontSize:11,fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center"}}>{i+1}</span>
+              <span style={{fontSize:12.5,lineHeight:1.5,color:C.text}}>{a}</span>
+            </div>
+          ))}
+        </div>
+        <div style={{fontSize:11,color:C.muted,padding:"8px 12px",background:"#F0F7F4",borderRadius:8,borderLeft:`3px solid ${C.accent}`}}>📚 Source : {fiche.source}</div>
+      </div>
+    </div>
+  );
+}
+
+function CulturesScreen() {
+  const [sel,setSel] = useState(null);
+  return (
+    <div style={{display:"flex",flexDirection:"column",height:"100%",background:"#F5F9F6"}}>
+      <Header title="Fiches Cultures 🌾" subtitle="Calendriers culturaux · Sahel & Soudanien"/>
+      <div style={{flex:1,overflowY:"auto",padding:14}}>
+        {sel ? <FicheDetail fiche={sel} onBack={()=>setSel(null)}/> :
+          <div style={{display:"flex",flexDirection:"column",gap:10}}>
+            {FICHES.map(f=><FicheCard key={f.id} fiche={f} onClick={()=>setSel(f)}/>)}
+          </div>
+        }
+      </div>
+    </div>
+  );
+}
+
+function MeteoScreen() {
+  const jours = ["Aujourd'hui","Demain","Mar","Mer","Jeu","Ven","Sam"];
+  const data = [{t:38,p:0,i:"☀️"},{t:36,p:5,i:"⛅"},{t:34,p:25,i:"🌦️"},{t:33,p:40,i:"🌧️"},{t:35,p:10,i:"⛅"},{t:37,p:0,i:"☀️"},{t:39,p:0,i:"☀️"}];
+  const tips = [
+    {s:"Pluie demain (5mm)",c:"Reporter les traitements insecticides",i:"💊"},
+    {s:"Chaleur 38°C aujourd'hui",c:"Irriguer tôt le matin (5h-7h)",i:"💧"},
+    {s:"Pluie jeudi (40mm)",c:"Excellent pour semis mil et sorgho",i:"🌱"},
+  ];
+  return (
+    <div style={{display:"flex",flexDirection:"column",height:"100%",background:"#F5F9F6"}}>
+      <Header title="Météo Agricole ⛅" subtitle="Ouagadougou · Prévisions 7 jours"/>
+      <div style={{flex:1,overflowY:"auto",padding:14}}>
+        <div style={{background:"linear-gradient(135deg,#3A86FF,#1E5FBB)",borderRadius:16,padding:"16px 18px",marginBottom:14,color:"#fff"}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+            <div>
+              <div style={{fontSize:11,opacity:0.8,marginBottom:4}}>Aujourd'hui · Ouagadougou</div>
+              <div style={{fontSize:42,fontWeight:800}}>38°C</div>
+              <div style={{fontSize:13,opacity:0.85}}>Ensoleillé · Vent 15 km/h</div>
+            </div>
+            <span style={{fontSize:56}}>☀️</span>
+          </div>
+          <div style={{display:"flex",gap:20,marginTop:12,borderTop:"1px solid rgba(255,255,255,0.2)",paddingTop:10}}>
+            {[["Humidité","32%"],["UV Index","Très élevé"],["Pluie","0 mm"]].map(([l,v])=>(
+              <div key={l} style={{textAlign:"center"}}><div style={{fontSize:10,opacity:0.7}}>{l}</div><div style={{fontSize:15,fontWeight:700}}>{v}</div></div>
+            ))}
+          </div>
+        </div>
+        <div style={{background:"#fff",borderRadius:14,padding:14,boxShadow:"0 2px 10px rgba(0,0,0,0.07)",marginBottom:14}}>
+          <div style={{fontSize:11,fontWeight:700,color:C.muted,marginBottom:10,letterSpacing:0.5}}>PRÉVISIONS 7 JOURS</div>
+          {jours.map((j,i)=>(
+            <div key={i} style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"7px 0",borderBottom:i<6?`1px solid ${C.light}`:"none"}}>
+              <span style={{fontSize:12,fontWeight:600,color:C.text,width:72}}>{j}</span>
+              <span style={{fontSize:20}}>{data[i].i}</span>
+              <span style={{fontSize:12,color:"#3A86FF",fontWeight:600}}>{data[i].p>0?`💧${data[i].p}mm`:"—"}</span>
+              <span style={{fontSize:13,fontWeight:700,color:C.dark}}>{data[i].t}°C</span>
+            </div>
+          ))}
+        </div>
+        <div style={{fontSize:11,fontWeight:700,color:C.muted,marginBottom:8,letterSpacing:0.5}}>CONSEILS AGRO-MÉTÉO</div>
+        {tips.map((t,i)=>(
+          <div key={i} style={{background:"#fff",borderRadius:12,padding:12,marginBottom:8,boxShadow:"0 1px 6px rgba(0,0,0,0.06)",display:"flex",gap:12,borderLeft:`3px solid ${C.accent}`}}>
+            <span style={{fontSize:22}}>{t.i}</span>
+            <div><div style={{fontSize:10,color:C.muted,marginBottom:2}}>{t.s}</div><div style={{fontSize:13,color:C.dark,fontWeight:600}}>{t.c}</div></div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MarcheScreen() {
+  return (
+    <div style={{display:"flex",flexDirection:"column",height:"100%",background:"#F5F9F6"}}>
+      <Header title="Prix du Marché 📊" subtitle="Mis à jour · Avr 2026 · FCFA/kg"/>
+      <div style={{flex:1,overflowY:"auto",padding:14}}>
+        <div style={{display:"flex",flexDirection:"column",gap:8}}>
+          {PRIX.map((p,i)=>(
+            <div key={i} style={{background:"#fff",borderRadius:14,padding:"14px 16px",boxShadow:"0 2px 8px rgba(0,0,0,0.06)",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+              <div>
+                <div style={{fontSize:15,fontWeight:700,color:C.dark}}>{p.produit}</div>
+                <div style={{fontSize:11,color:C.muted}}>📍 {p.marche}</div>
+              </div>
+              <div style={{textAlign:"right"}}>
+                <div style={{fontSize:18,fontWeight:800,color:C.primary}}>{p.prix} <span style={{fontSize:11,fontWeight:500}}>FCFA</span></div>
+                <div style={{fontSize:11,fontWeight:600,color:p.variation>0?"#2D9D78":"#D64045"}}>{p.variation>0?"▲":"▼"} {Math.abs(p.variation)}%</div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div style={{marginTop:14,background:C.light,borderRadius:14,padding:14}}>
+          <div style={{fontSize:13,fontWeight:700,color:C.dark,marginBottom:8}}>📈 Tendance du mois</div>
+          <div style={{fontSize:12,color:"#555",lineHeight:1.6}}>Le <b>sésame</b> (+7.3%) et le <b>maïs</b> (+5.8%) sont en forte hausse. Bonne période pour vendre ces stocks. Le <b>niébé</b> reste stable à un niveau favorable.</div>
+        </div>
+      </div>
+   
